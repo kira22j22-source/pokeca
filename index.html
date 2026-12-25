@@ -156,6 +156,8 @@ h1{font-family:var(--f-display);font-weight:400;font-size:clamp(18px,3vw,28px);m
 .acts{display:flex;gap:8px;flex-wrap:wrap}
 .btn{all:unset;box-sizing:border-box;cursor:pointer;flex:1 1 140px;text-align:center;padding:12px 14px;border-radius:12px;font-weight:700;border:1px solid var(--line)}
 .btn.primary{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.btn:disabled{opacity:.55;cursor:default}
+.btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .btn[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent);border-color:var(--accent)}
 .hint{font-size:12px;color:var(--muted);margin:0}
 
@@ -236,7 +238,7 @@ h1{font-family:var(--f-display);font-weight:400;font-size:clamp(18px,3vw,28px);m
     <p id="sub-ja">日文版：SNKRDUNK（スニダン）各彈ボックス頁面的收錄卡片與最低出品價；SNKRDUNK 沒有的舊彈數與概念包，依晴れる屋2「ポケカ全シリーズ図鑑」補上，價格為晴れる屋2 售價。另收錄構築デッキ、スペシャルセット等商品內的卡片、各代號的プロモカード，以及未拆封的卡盒・商品。</p>
     <p id="sub-en" hidden>英文版：TCGdex（卡號、稀有度、圖片），價格為 TCGplayer 目前市價（美元）。</p>
     <p id="sub-zh-tw" hidden>繁體中文版：寶可夢集換式卡牌遊戲官方網站（台灣）的卡牌搜尋；官方網站沒有稀有度與價格資料。</p>
-    <p>評級數取自 PSA、CGC、TAG 的數量報告（Population Report），格式為「10 分數量／評級總數」；CGC 的 10 分含 Pristine 10 與 Gem Mint 10，TAG 含 10 與 10 Pristine。舊彈卡片沒有卡號，以卡名對應，同名卡的數量會合計。價格會隨市場變動，請以原網站為準。收藏只存在這台裝置的瀏覽器中。</p>
+    <p>評級數取自 PSA、CGC、TAG 的數量報告（Population Report），格式為「10 分數量／評級總數」；CGC 的 10 分含 Pristine 10 與 Gem Mint 10，TAG 含 10 與 10 Pristine。舊彈卡片沒有卡號，以卡名對應，同名卡的數量會合計。價格會隨市場變動，請以原網站為準。</p>
   </details>
 </div>
 
@@ -247,7 +249,7 @@ h1{font-family:var(--f-display);font-weight:400;font-size:clamp(18px,3vw,28px);m
   <button id="tb-sets"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 11h8M8 15h5"/></svg>彈數</button>
   <button id="tb-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>搜尋</button>
   <button id="tb-prod"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3.5 7.5 12 3l8.5 4.5v9L12 21l-8.5-4.5z"/><path d="M3.5 7.5 12 12l8.5-4.5M12 12v9"/></svg>卡盒</button>
-  <button id="tb-favs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z"/></svg>收藏</button>
+  <button id="tb-favs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z"/></svg>追蹤</button>
 </nav>
 
 <script>
@@ -268,11 +270,59 @@ const isPhone=()=>matchMedia('(max-width:820px)').matches;
 
 let DATA=[],PROD=[],cur=null,rarSel=new Set(),sortBy='no',kindSel=new Set(),psort='date',gradedOnly=false,ssort='rel',VIS=[],LIMIT=120,VIEW='set';
 
-// 收藏（只存在這台裝置）
 const FKEY='pokeca-favs';
-let FAVS=new Set(); try{FAVS=new Set(JSON.parse(localStorage.getItem(FKEY)||'[]'))}catch(e){}
-const favKey=(c,s)=>LANG+'|'+s.c+'|'+s.b+'|'+c[0]+'|'+c[1];
-function toggleFav(k){FAVS.has(k)?FAVS.delete(k):FAVS.add(k); try{localStorage.setItem(FKEY,JSON.stringify([...FAVS]))}catch(e){} }
+const validKeys=items=>Array.isArray(items)&&items.every(k=>typeof k==='string'&&/^(ja|en|zh-tw)\|/.test(k)&&k.length<=2048);
+function readFavs(){
+  try{const items=JSON.parse(localStorage.getItem(FKEY)||'[]'); if(validKeys(items)) return new Set(items)}catch(e){}
+  return new Set();
+}
+let FAVS=readFavs();
+const legacyKey=(c,s)=>LANG+'|'+s.c+'|'+s.b+'|'+c[0]+'|'+c[1];
+const favKey=(c,s)=>legacyKey(c,s)+'|'+JSON.stringify([c[2],c[7],c[5]||c[6]]);
+function saveFavs(){try{localStorage.setItem(FKEY,JSON.stringify([...FAVS]))}catch(e){}}
+function toggleFav(k){FAVS.has(k)?FAVS.delete(k):FAVS.add(k); saveFavs()}
+function migrateFavs(){
+  const old=new Set();
+  for(const s of DATA) for(const c of s.k){
+    const key=legacyKey(c,s);
+    if(FAVS.has(key)){old.add(key); FAVS.add(favKey(c,s))}
+  }
+  if(old.size){old.forEach(k=>FAVS.delete(k)); saveFavs()}
+}
+function marketLinks(c,s){
+  const query=[c[1],s.c,c[0],c[2],c[7]].filter(Boolean).join(' ');
+  const url=cardUrl(c[5],s);
+  const snk=s.s==='snkrdunk'&&/^https:\/\/snkrdunk\.com\/apparels\/\d+$/.test(url)
+    ?url:'https://snkrdunk.com/search?keywords='+encodeURIComponent(query);
+  const mercari='https://tw.mercari.com/zh-hant/search?keyword='+encodeURIComponent(query);
+  return `<a class="btn" href="${snk}" target="_blank" rel="noopener">SNKRDUNK 行情 ↗</a>
+    <a class="btn" href="${mercari}" target="_blank" rel="noopener">Mercari 搜尋 ↗</a>`;
+}
+let quotes={}, quoteCheck=0, quoteRequest;
+const quoteTime=v=>new Date(v).toLocaleString('zh-TW',{dateStyle:'short',timeStyle:'short'});
+const quoteMoney=q=>new Intl.NumberFormat('zh-TW',{style:'currency',currency:q.currency,currencyDisplay:'code'}).format(q.price);
+function quoteHTML(c,s){
+  const entries=quotes[cardUrl(c[5],s)];
+  return entries?.length?entries.map(q=>`<div class="meta"><span><b>${esc(quoteMoney(q))}</b> · ${esc(q.source)} · ${esc(q.kind)} · ${esc(quoteTime(q.observed_at))}</span></div>`).join('')
+    :'<div class="meta"><span>尚無自動更新報價</span></div>';
+}
+async function refreshQuotes(force=false){
+  if(quoteRequest) return quoteRequest;
+  if(!force&&Date.now()-quoteCheck<300000) return;
+  quoteCheck=Date.now();
+  quoteRequest=(async()=>{
+    try{
+      const response=await fetch('prices.json',{cache:'no-cache'});
+      if(!response.ok) return false;
+      const data=await response.json();
+      if(data.version!==1||!data.quotes) return false;
+      quotes=data.quotes;
+      if(VIEW==='favs'&&!SHEET) renderFavs();
+      return true;
+    }catch(e){return false}
+  })();
+  try{return await quoteRequest}finally{quoteRequest=null}
+}
 
 // 語言：日文 data.json（含卡盒・商品）、英文 data_en.json、繁中 data_zh-tw.json，切換時才載入
 const FILES={ja:'data.json',en:'data_en.json','zh-tw':'data_zh-tw.json'}; const CACHE={}; let LANG='ja';
@@ -281,6 +331,7 @@ async function loadLang(l){
   $('#pane').innerHTML='<p class="empty">載入資料中…</p>';
   try{ CACHE[l]??=await (await fetch(FILES[l])).json(); }catch(e){ $('#pane').innerHTML='<p class="empty">資料載入失敗，請重新整理頁面。</p>'; return; }
   const d=CACHE[l]; LANG=l; DATA=d.sets; PROD=l==='ja'?(d.products||[]):[]; cur=null; CODES=null;
+  migrateFavs();
   try{localStorage.setItem('pokeca-lang',l)}catch(e){}
   const cnt={}; DATA.forEach(s=>cnt[s.c]=(cnt[s.c]||0)+1); DATA.forEach(s=>s.h=cnt[s.c]>1?s.c+'@'+s.b:s.c);
   $('#st-sets').textContent=DATA.length;
@@ -299,7 +350,7 @@ function buildRail(){
   [...DATA].sort(byNew).filter(s=>!f||nz(s.c+' '+s.n).includes(f)).forEach(s=>{(groups[s.e]??=[]).push(s)});
   const order=[...ERA_ORDER,...Object.keys(groups).filter(e=>!ERA_ORDER.includes(e))].filter(e=>groups[e]);
   $('#raillist').innerHTML=(f?'':(PROD.length?`<button class="navbtn" data-nav="products">卡盒・商品（未拆封）<span>${PROD.length} 項</span></button>`:'')+
-    `<button class="navbtn" data-nav="favs">我的收藏<span id="favcount">${favCount()} 張</span></button>`)+
+    `<button class="navbtn" data-nav="favs">價格追蹤<span id="favcount">${favCount()} 張</span></button>`)+
     (order.map((e,i)=>`<details class="era" ${f||i<2?'open':''}><summary>${e}<span>${groups[e].length} 彈</span></summary>`+
     groups[e].map(s=>`<button class="setbtn" data-code="${esc(s.h)}" aria-current="${cur&&VIEW==='set'&&s===cur}"><code>${esc(s.c)}</code><span class="nm">${esc(short(s.n))}</span><span class="dt">${s.d?s.d+' · ':''}${s.k.length} 張${s.s==='hareruya2'?' · 晴れる屋2':''}</span></button>`).join('')+`</details>`).join('')||'<p class="empty">沒有符合的彈數</p>');
 }
@@ -314,11 +365,13 @@ function short(n){const m=n.match(/[「『]([^」』]+)[」』]/); if(m) return 
   return n.replace(/ポケモンカードゲーム(MEGA)?|スカーレット&バイオレット|ソード\s?&\s?シールド|サン&ムーン|ブラック&ホワイト|XY BREAK|XY|強化拡張パック|拡張パック|ハイクラスパック|ボックス|\(.*?\)/g,'').trim()||n}
 
 function route(){
-  const h=decodeURIComponent(location.hash.slice(1));
+  const hash=location.hash.slice(1);
+  let h=hash;
+  try{h=decodeURIComponent(hash)}catch(e){}
   LIMIT=120;
   if($('#q').value.trim()) {VIEW='search'; markNav(); return renderSearch();}
   if(h==='products'&&PROD.length){VIEW='products'; markNav(); return renderProducts();}
-  if(h==='favs'){VIEW='favs'; markNav(); return renderFavs();}
+  if(h==='favs'||hash.startsWith('favs=')){VIEW='favs'; markNav(); renderFavs(); return refreshQuotes();}
   VIEW='set';
   const code=h.startsWith('set-')?h.slice(4):null;
   const s=DATA.find(x=>x.h===code)||DATA.find(x=>x.c===code)||cur||[...DATA].sort(byNew)[0];
@@ -339,10 +392,11 @@ function cardHTML(c,s,showSet){
   const img=cardImg(im,s); const i=VIS.push([c,s])-1;
   return `<button class="card" data-i="${i}" aria-label="${esc(name)} ${esc(no)}">
     <div class="im">${img?`<img loading="lazy" src="${img}" alt="" onerror="this.remove()">`:''}</div>
-    ${FAVS.has(favKey(c,s))?'<span class="fav" aria-label="已收藏">★</span>':''}
+    ${FAVS.has(favKey(c,s))?'<span class="fav" aria-label="追蹤中">★</span>':''}
     <div class="no"><span>${showSet&&!String(no).toLowerCase().includes(String(s.c).toLowerCase())?esc(s.c)+' ':''}${esc(no)}</span><span class="r">${esc(r||'')}</span></div>
     <div class="n">${esc(name)}</div>${vr?`<div class="s">${esc(vr)}</div>`:''}${prod&&showSet?`<div class="s">${esc(prod)}</div>`:''}
     ${s.s==='pokemon-asia'?'':`<div class="p ${price?'':'none'}">${money(price,s)}</div>`}
+    ${VIEW==='favs'?quoteHTML(c,s):''}
     ${gradeHTML(gr)}</button>`;
 }
 const GRADERS=['PSA','CGC','TAG'];
@@ -436,12 +490,58 @@ function searchProducts(terms){
   return PROD.filter(p=>terms.every(x=>splitMatch(x,nz(p[1]+' '+p[2]+' '+KIND[p[0]]))));
 }
 
+function sharedKeys(){
+  if(!location.hash.startsWith('#favs=')) return null;
+  try{
+    const keys=JSON.parse(decodeURIComponent(location.hash.slice(6)));
+    return validKeys(keys)?keys:null;
+  }catch(e){return null}
+}
 function renderFavs(){
   const list=[];
   for(const s of DATA) for(const c of s.k) if(FAVS.has(favKey(c,s))) list.push([c,s]);
-  $('#pane').innerHTML=`<div class="sethead"><div class="info"><span class="code">FAVORITES</span><h2>我的收藏</h2>
-    <div class="meta"><span>${list.length} 張</span><span>點卡片後按「加入收藏」即可收藏；收藏只存在這台裝置的瀏覽器中，各語言版分開。</span></div></div></div>
-    ${list.length?gridHTML(list,true):'<p class="empty">還沒有收藏的卡片</p>'}`;
+  const incoming=sharedKeys();
+  $('#pane').innerHTML=`<div class="sethead"><div class="info"><h2>價格追蹤</h2>
+    <div class="meta"><span>目前語言 ${list.length} 張 · 全部 ${FAVS.size} 張</span><span>開啟卡片可查平台當下的行情。</span></div>
+    <div class="acts">
+      <button class="btn" id="copy-watch" ${FAVS.size?'':'disabled'}>分享清單到另一台裝置</button>
+      <button class="btn" id="refresh-watch">重新讀取站內報價</button>
+      ${incoming?`<button class="btn primary" id="import-watch">匯入 ${new Set(incoming).size} 張</button>`:''}
+    </div>
+    <p class="hint" id="watch-status" role="status">${location.hash.startsWith('#favs=')&&!incoming?'這個清單連結無法讀取。':'清單存於這個瀏覽器。在另一台裝置開啟分享連結後，按匯入即可合併清單。'}</p>
+    <input id="watch-link" aria-label="價格追蹤清單連結" type="url" readonly hidden style="width:100%">
+    </div></div>
+    ${list.length?gridHTML(list,true):'<p class="empty">從搜尋結果開啟卡片，再按「加入追蹤」。</p>'}`;
+  $('#copy-watch').onclick=async()=>{
+    const link=new URL(location.href);
+    link.hash='favs='+encodeURIComponent(JSON.stringify([...FAVS]));
+    const field=$('#watch-link'), status=$('#watch-status');
+    field.value=link.href;
+    try{
+      await navigator.clipboard.writeText(link.href);
+      status.textContent='已複製。請在另一台裝置開啟連結。';
+    }catch(e){
+      field.hidden=false; field.focus(); field.select();
+      status.textContent='請複製下方連結，在另一台裝置開啟。';
+    }
+  };
+  $('#refresh-watch').onclick=async()=>{
+    const button=$('#refresh-watch');
+    button.disabled=true;
+    const ok=await refreshQuotes(true);
+    button.disabled=false;
+    const status=$('#watch-status');
+    if(status) status.textContent=!ok?'讀取失敗，請稍後再試。':Object.keys(quotes).length
+      ?'已讀取站內報價。各筆價格旁顯示來源與報價時間。':'目前還沒有可用的自動更新報價，可開啟卡片到平台查價。';
+  };
+  if(incoming) $('#import-watch').onclick=()=>{
+    incoming.forEach(k=>FAVS.add(k));
+    saveFavs(); migrateFavs();
+    history.replaceState(null,'','#favs');
+    const count=$('#favcount'); if(count) count.textContent=favCount()+' 張';
+    renderFavs();
+    $('#watch-status').textContent='已匯入清單。使用上方語言選單可查看不同版本。';
+  };
   bindCommon(renderFavs);
 }
 
@@ -507,16 +607,18 @@ function openSheet(i){
       <h2>${esc(name)}</h2>
       <div class="dt-set">${esc(s.n)}${prod&&prod!==s.n?' · '+esc(prod):''}${s.d?' · '+s.d:''}</div>
       ${src.price?`<div class="price"><b>${money(price,s)}</b><span>${src.price}${st?' · '+st:''}</span></div>`:''}
+      ${src.price?`<p class="hint">原始資料日期 ${esc(CACHE[LANG]?.updated)}</p>`:''}
+      ${VIEW==='favs'?quoteHTML(c,s):''}
       ${rows.length?`<table class="gtab"><thead><tr><th>鑑定</th><th class="num">總數</th><th class="num">10 分</th><th>10 分率</th></tr></thead><tbody>
         ${rows.map(([g,tot,gem])=>{const p=tot?gem/tot:0; return `<tr><td>${g}</td><td class="num">${tot.toLocaleString()}</td><td class="num">${gem.toLocaleString()}</td><td><div style="display:flex;align-items:center;gap:8px"><div class="bar" style="flex:1"><i style="width:${(p*100).toFixed(1)}%"></i></div><span>${(p*100).toFixed(0)}%</span></div></td></tr>`}).join('')}
         </tbody></table>`:'<p class="hint">PSA、CGC、TAG 都沒有這張卡的鑑定紀錄。</p>'}
       <div class="acts">
-        <button class="btn" id="favbtn" aria-pressed="${FAVS.has(fk)}">${FAVS.has(fk)?'★ 已收藏':'☆ 加入收藏'}</button>
-        ${url?`<a class="btn primary" href="${url}" target="_blank" rel="noopener">到 ${src.name} 查看 ↗</a>`:''}
+        <button class="btn primary" id="favbtn" aria-pressed="${FAVS.has(fk)}">${FAVS.has(fk)?'★ 追蹤中 · 取消':'☆ 加入追蹤'}</button>
+        ${marketLinks(c,s)}
+        ${url?`<a class="btn" href="${esc(url)}" target="_blank" rel="noopener">到 ${src.name} 查看 ↗</a>`:''}
       </div>
-      ${s.s==='snkrdunk'?'<p class="hint">成交價格走勢請在 SNKRDUNK 頁面查看。</p>':''}
     </div></div>`;
-  $('#favbtn').onclick=()=>{toggleFav(fk); const on=FAVS.has(fk); $('#favbtn').setAttribute('aria-pressed',on); $('#favbtn').textContent=on?'★ 已收藏':'☆ 加入收藏';
+  $('#favbtn').onclick=()=>{toggleFav(fk); const on=FAVS.has(fk); $('#favbtn').setAttribute('aria-pressed',on); $('#favbtn').textContent=on?'★ 追蹤中 · 取消':'☆ 加入追蹤';
     const fc=$('#favcount'); if(fc) fc.textContent=favCount()+' 張'; SHEET.dirty=true};
   $('#sheet').classList.add('open'); $('#scrim').classList.add('on'); document.body.classList.add('lock');
   $('#sheet').scrollTop=0; $('#sheetx').focus({preventScroll:true});
@@ -541,6 +643,18 @@ $('#tb-search').onclick=()=>{closeRail(); scrollTo({top:0}); $('#q').focus()};
 $('#tb-prod').onclick=()=>go('products');
 $('#tb-favs').onclick=()=>go('favs');
 
+window.addEventListener('storage',e=>{
+  if(e.key!==FKEY) return;
+  FAVS=readFavs();
+  migrateFavs();
+  const count=$('#favcount'); if(count) count.textContent=favCount()+' 張';
+  if(!SHEET) route();
+  else SHEET.dirty=true;
+});
+document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden&&VIEW==='favs') refreshQuotes();
+});
+setInterval(()=>{if(!document.hidden&&VIEW==='favs') refreshQuotes()},300000);
 loadLang(LANG);
 </script>
 
